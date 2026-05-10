@@ -1,15 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'models/models.dart';
-import 'services/api_service.dart';
 import 'services/data_service.dart';
-import 'services/location_service.dart';
 import 'utils/constants.dart';
 import 'screens/splash_screen.dart';
-import 'screens/campus_list_screen.dart';
-import 'screens/campus_detail_screen.dart';
-import 'screens/campus_map_screen.dart';
-import 'screens/ai_chat_screen.dart';
 import 'accessibility_manager.dart';
 
 // Re-export LocationService for convenience

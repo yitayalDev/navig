@@ -32,10 +32,28 @@ class Location {
       lng = double.tryParse(parts[1]);
     }
 
+    String campusId = json['campus'] ?? '';
+    campusId = campusId.toString().trim().toLowerCase();
+    const aliases = {
+      'tewodros campus': '1111',
+      'tewodros': '1111',
+      '1111': '1111',
+      'maraki campus': '333',
+      'maraki': '333',
+      '333': '333',
+      'fasil campus': '222',
+      'fasil': '222',
+      '222': '222',
+      'teda campus': '444',
+      'teda': '444',
+      '444': '444',
+    };
+    campusId = aliases[campusId] ?? campusId;
+
     return Location(
       name: json['name'] ?? '',
       category: json['category'] ?? '',
-      campus: json['campus'] ?? '',
+      campus: campusId,
       coords: coords,
       description: json['description'] ?? '',
       lat: lat ?? 0,

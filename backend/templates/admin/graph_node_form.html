@@ -1,0 +1,121 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}{% if node %}Edit{% else %}Add{% endif %} Graph Node - UOG Navigator Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="mb-0">{% if node %}Edit{% else %}Add{% endif %} Graph Node</h2>
+        <small class="text-muted">Create reusable routing anchors for the campus graph.</small>
+    </div>
+    <a href="/admin/graph/nodes" class="btn btn-outline-secondary">Back</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Node Name</label>
+                    <input type="text" class="form-control" name="name" required value="{{ node.name if node else '' }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Campus</label>
+                    <select class="form-select" name="campus" required>
+                        <option value="">Select Campus</option>
+                        {% for campus_id, campus in campuses.items() %}
+                        <option value="{{ campus_id }}" {% if node and node.campus == campus_id %}selected{% endif %}>{{ campus.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Node Type</label>
+                    <select class="form-select" name="node_type">
+                        {% for option in ['junction', 'entrance', 'gate', 'crossing', 'landmark'] %}
+                        <option value="{{ option }}" {% if node and node.node_type == option %}selected{% endif %}>{{ option|title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">Coordinates</label>
+                    <div class="input-group">
+                        <span class="input-group-text">Lat,Lng</span>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="coordsInput"
+                            name="coords_input"
+                            value="{% if node %}{{ node.lat }},{{ node.lng }}{% endif %}"
+                            placeholder="Paste as: 12.59078,37.44360"
+                        >
+                    </div>
+                    <div class="form-text">Paste latitude and longitude together, separated by a comma.</div>
+                    <input type="hidden" name="latitude" id="latitude" value="{{ node.lat if node else '' }}">
+                    <input type="hidden" name="longitude" id="longitude" value="{{ node.lng if node else '' }}">
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="isActive" {% if node and node.is_active == false %}{% else %}checked{% endif %}>
+                        <label class="form-check-label" for="isActive">Active</label>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a href="/admin/graph/nodes" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">{% if node %}Save Changes{% else %}Create Node{% endif %}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function parseCoordinates(value) {
+    if (!value) return null;
+    const parts = value
+        .trim()
+        .replace(/\s+/g, ',')
+        .split(',')
+        .map(part => part.trim())
+        .filter(Boolean);
+
+    if (parts.length < 2) return null;
+
+    const lat = parseFloat(parts[0]);
+    const lng = parseFloat(parts[1]);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+
+    return { lat, lng };
+}
+
+function syncHiddenCoordinates() {
+    const coordsField = document.getElementById('coordsInput');
+    const coords = parseCoordinates(coordsField.value);
+    const latField = document.getElementById('latitude');
+    const lngField = document.getElementById('longitude');
+
+    if (coords) {
+        latField.value = coords.lat.toFixed(6);
+        lngField.value = coords.lng.toFixed(6);
+    } else {
+        latField.value = '';
+        lngField.value = '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const coordsInput = document.getElementById('coordsInput');
+    coordsInput.addEventListener('input', syncHiddenCoordinates);
+    syncHiddenCoordinates();
+
+    document.querySelector('form').addEventListener('submit', function(e) {
+        syncHiddenCoordinates();
+        if (!document.getElementById('latitude').value || !document.getElementById('longitude').value) {
+            e.preventDefault();
+            alert('Please paste coordinates in the format: latitude,longitude');
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Graph Nodes - UOG Navigator Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="mb-0">Graph Nodes</h2>
+        <small class="text-muted">Routing junctions, entrances, gates, and intersections.</small>
+    </div>
+    <a href="/admin/graph/nodes/add" class="btn btn-primary">
+        <i class="bi bi-plus-circle me-2"></i>Add Node
+    </a>
+</div>
+
+{% if nodes %}
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Name</th>
+                        <th>Campus</th>
+                        <th>Type</th>
+                        <th>Coordinates</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for node in nodes %}
+                    <tr>
+                        <td><strong>{{ node.name }}</strong></td>
+                        <td>{{ node.campus }}</td>
+                        <td>{{ node.node_type }}</td>
+                        <td>{{ node.lat }}, {{ node.lng }}</td>
+                        <td>
+                            {% if node.is_active %}
+                            <span class="badge bg-success">Active</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="/admin/graph/nodes/edit/{{ node._id }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                            <form method="post" action="/admin/graph/nodes/delete" class="d-inline">
+                                <input type="hidden" name="node_id" value="{{ node._id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete graph node {{ node.name }}?')">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-5">
+        <h5>No graph nodes yet</h5>
+        <p class="text-muted mb-4">Create routing nodes before adding graph edges.</p>
+        <a href="/admin/graph/nodes/add" class="btn btn-primary">Add First Node</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

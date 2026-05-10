@@ -1,0 +1,130 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Campuses - UOG Navigator Admin{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1><i class="bi bi-building"></i> Campuses Management</h1>
+        <form method="POST" action="/admin/campuses/reset" onsubmit="return confirm('This will delete all campuses, locations, graph nodes, graph edges, and paths. Continue?')">
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-trash3 me-1"></i> Reset All Campus Data
+            </button>
+        </form>
+    </div>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Add New Campus Form -->
+    <div class="card mb-4">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0"><i class="bi bi-plus-circle me-2"></i>Add New Campus</h5>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="/admin/campuses" class="row g-3">
+                <div class="col-md-2">
+                    <label for="code" class="form-label">Campus Code *</label>
+                    <input type="text" class="form-control" id="code" name="code" 
+                           placeholder="e.g., new_campus" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="name" class="form-label">Campus Name *</label>
+                    <input type="text" class="form-control" id="name" name="name" 
+                           placeholder="e.g., New Campus" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="description" class="form-label">Description</label>
+                    <input type="text" class="form-control" id="description" name="description" 
+                           placeholder="Campus description">
+                </div>
+                <div class="col-md-2">
+                    <label for="latitude" class="form-label">Latitude *</label>
+                    <input type="number" step="0.00001" class="form-control" id="latitude" name="latitude" 
+                           placeholder="e.g., 12.5900" required>
+                </div>
+                <div class="col-md-2">
+                    <label for="longitude" class="form-label">Longitude *</label>
+                    <input type="number" step="0.00001" class="form-control" id="longitude" name="longitude" 
+                           placeholder="e.g., 37.4400" required>
+                </div>
+                <div class="col-md-1">
+                    <label for="default_zoom" class="form-label">Zoom</label>
+                    <input type="number" class="form-control" id="default_zoom" name="default_zoom" 
+                           value="15" placeholder="15">
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label">&nbsp;</label>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-plus me-1"></i> Add
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Campuses List -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">All Campuses</h5>
+        </div>
+        <div class="card-body">
+            {% if campuses %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Campus ID</th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>Center Coordinates</th>
+                            <th>Buildings</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for campus_id, campus in campuses.items() %}
+                        <tr>
+                            <td><code>{{ campus_id }}</code></td>
+                            <td>{{ campus.name }}</td>
+                            <td>{{ campus.description }}</td>
+                            <td>
+                                <small>
+                                {% if campus.default_center_lat and campus.default_center_lng %}
+                                {{ campus.default_center_lat }}, {{ campus.default_center_lng }}
+                                {% else %}
+                                -
+                                {% endif %}
+                                </small>
+                            </td>
+                            <td><span class="badge bg-primary">{{ campus.count|default(0) }}</span></td>
+                            <td>
+                                <form method="POST" action="/admin/campuses/delete/{{ campus_id }}" style="display:inline;">
+                                    <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Are you sure you want to delete this campus?')">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info">
+                <i class="bi bi-info-circle"></i> No campuses found.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

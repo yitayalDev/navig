@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}UOG Navigator Admin{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8f9fa;
+            color: #333;
+        }
+        .sidebar {
+            min-height: 100vh;
+            background: #2c3e50;
+            color: #ecf0f1;
+        }
+        .sidebar .p-3 {
+            padding: 1rem;
+            text-align: center;
+            border-bottom: 1px solid #34495e;
+        }
+        .sidebar h5 {
+            color: white;
+            margin-bottom: 0;
+        }
+        .sidebar .p-2 {
+            padding: 0.5rem;
+        }
+        .sidebar a {
+            color: #ecf0f1;
+            text-decoration: none;
+            padding: 12px 20px;
+            display: block;
+            border-radius: 5px;
+            margin: 5px 0;
+            transition: all 0.3s;
+        }
+        .sidebar a:hover, .sidebar a.active {
+            background: #34495e;
+            color: #3498db;
+        }
+        .sidebar .btn {
+            display: inline-block;
+            padding: 8px 16px;
+            margin: 5px;
+            border: 1px solid #27ae60;
+            background: #27ae60;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .sidebar .btn-outline-danger {
+            border-color: #e74c3c;
+            background: transparent;
+            color: #e74c3c;
+        }
+        .sidebar hr {
+            border-color: #34495e;
+            margin: 1rem 0;
+        }
+        .sidebar .text-muted {
+            color: #95a5a6 !important;
+            font-size: 12px;
+            padding: 0.5rem 1rem;
+        }
+        .stat-card {
+            transition: transform 0.2s;
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <div class="col-md-2 sidebar">
+                <div class="p-3 text-center border-bottom border-secondary">
+                    <h5 class="text-white mb-0">
+                        <i class="bi bi-building"></i> UOG Admin
+                    </h5>
+                </div>
+                <div class="p-2">
+                    <a href="/admin" class="{% if active_page == 'dashboard' %}active{% endif %}">
+                        <i class="bi bi-speedometer2 me-2"></i> Dashboard
+                    </a>
+                    <a href="/admin/buildings" class="{% if active_page == 'buildings' %}active{% endif %}">
+                        <i class="bi bi-building me-2"></i> Buildings
+                    </a>
+                    <a href="/admin/categories" class="{% if active_page == 'categories' %}active{% endif %}">
+                        <i class="bi bi-tags me-2"></i> Categories
+                    </a>
+                    <a href="/admin/campuses" class="{% if active_page == 'campuses' %}active{% endif %}">
+                        <i class="bi bi-geo-alt me-2"></i> Campuses
+                    </a>
+                    <a href="/admin/graph/nodes" class="{% if active_page == 'graph_nodes' %}active{% endif %}">
+                        <i class="bi bi-diagram-3 me-2"></i> Graph Nodes
+                    </a>
+                    <a href="/admin/graph/edges" class="{% if active_page == 'graph_edges' %}active{% endif %}">
+                        <i class="bi bi-bezier2 me-2"></i> Graph Edges
+                    </a>
+                    <hr class="border-secondary">
+                    <a href="/app" target="_blank" class="btn btn-success">
+                        <i class="bi bi-phone me-2"></i> View App
+                    </a>
+                    <hr class="border-secondary">
+                    <div class="px-3 py-2 text-muted small">
+                        <i class="bi bi-person-circle me-1"></i> Logged in as <strong>admin</strong>
+                    </div>
+                    <a href="/admin/logout" class="btn btn-outline-danger btn-sm mt-2">
+                        <i class="bi bi-box-arrow-right me-2"></i> Logout
+                    </a>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="col-md-10 p-4">
+                <!-- Flash Messages -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ 'success' if category == 'info' else category }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Simple JavaScript for dismissible alerts
+        document.addEventListener('DOMContentLoaded', function() {
+            const closeButtons = document.querySelectorAll('.btn-close');
+            closeButtons.forEach(button => {
+                button.addEventListener('click', function() {
+                    const alert = this.closest('.alert');
+                    if (alert) {
+                        alert.style.display = 'none';
+                    }
+                });
+            });
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

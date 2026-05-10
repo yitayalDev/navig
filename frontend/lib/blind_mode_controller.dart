@@ -5,6 +5,7 @@ import 'pedestrian_navigation_service.dart';
 import 'walking_route_service.dart';
 import 'models/models.dart';
 import 'services/data_service.dart';
+import 'shortest_path_service.dart';
 
 /// Blind Mode State
 enum BlindModeState {
@@ -23,7 +24,8 @@ class BlindModeController {
 
   // Services
   final VoiceService voiceService = VoiceService();
-  final PedestrianNavigationService navigationService = PedestrianNavigationService();
+  final PedestrianNavigationService navigationService =
+      PedestrianNavigationService();
   final WalkingRouteService walkingRouteService = WalkingRouteService();
 
   // State
@@ -71,11 +73,10 @@ class BlindModeController {
     onStateChanged?.call(_state);
 
     // Welcome message
-    await voiceService.speak(
-      'Blind mode activated. Double click again to disable. '
-      'Say the name of a place to navigate to it. '
-      'For example, say Library or Cafeteria.'
-    );
+    await voiceService
+        .speak('Blind mode activated. Double click again to disable. '
+            'Say the name of a place to navigate to it. '
+            'For example, say Library or Cafeteria.');
 
     // Start listening for destination
     await startListeningForDestination();
@@ -116,9 +117,8 @@ class BlindModeController {
     );
 
     if (!success) {
-      await voiceService.speak(
-        'Could not start voice recognition. Please try again.'
-      );
+      await voiceService
+          .speak('Could not start voice recognition. Please try again.');
       _state = BlindModeState.enabled;
       onStateChanged?.call(_state);
     }
@@ -137,16 +137,14 @@ class BlindModeController {
     if (location != null) {
       // Confirm destination
       await voiceService.confirmDestination(location.name);
-      
+
       // Start navigation
       await startNavigationTo(location);
     } else {
       // Location not found
-      await voiceService.speak(
-        'Sorry, I could not find "$spokenText". '
-        'Please say another place name.'
-      );
-      
+      await voiceService.speak('Sorry, I could not find "$spokenText". '
+          'Please say another place name.');
+
       // Continue listening
       await startListeningForDestination();
     }
@@ -156,7 +154,7 @@ class BlindModeController {
   Location? _findLocationByName(String name) {
     // Search through allLocations for matching name
     final normalizedName = name.toLowerCase().trim();
-    
+
     for (final location in DataService.allLocations) {
       final locName = location.name.toLowerCase().trim();
       // Exact match
@@ -164,11 +162,12 @@ class BlindModeController {
         return location;
       }
       // Contains match
-      if (locName.contains(normalizedName) || normalizedName.contains(locName)) {
+      if (locName.contains(normalizedName) ||
+          normalizedName.contains(locName)) {
         return location;
       }
     }
-    
+
     return null;
   }
 
@@ -190,12 +189,52 @@ class BlindModeController {
     onStateChanged?.call(_state);
     onDestinationFound?.call(destination.name);
 
+    // Try to find nearest location name (this is a simple implementation)
+    // In a real app, you'd want to pass campus context
+    String? fromLocationName;
+    try {
+      // Try to find nearest location from all available locations
+      double minDistance = double.infinity;
+      Location? nearestLocation;
+
+      for (final location in DataService.allLocations) {
+        final distance = ShortestPathAlgorithm.calculateDistance(
+          _currentPosition!.latitude,
+          _currentPosition!.longitude,
+          location.lat,
+          location.lng,
+        );
+
+        if (distance < minDistance && distance <= 50.0) {
+          // Within 50 meters
+          minDistance = distance;
+          nearestLocation = location;
+        }
+      }
+
+      fromLocationName = nearestLocation?.name;
+    } catch (e) {
+      debugPrint('Error finding nearest location: $e');
+    }
+
+    debugPrint(
+        'Blind Mode: Current position (${_currentPosition!.latitude}, ${_currentPosition!.longitude})');
+    debugPrint('Blind Mode: Nearest location: $fromLocationName');
+    debugPrint('Blind Mode: Destination: ${destination.name}');
+
     // Get walking route
     final route = await walkingRouteService.getBestWalkingRoute(
       startLat: _currentPosition!.latitude,
       startLng: _currentPosition!.longitude,
       endLat: destination.lat,
       endLng: destination.lng,
+      campusWaypoints: DataService.allLocations
+          .where((loc) => loc.campus == destination.campus)
+          .map((loc) => {'lat': loc.lat, 'lng': loc.lng})
+          .toList(),
+      fromLocationName: fromLocationName,
+      toLocationName: destination.name,
+      campusId: destination.campus,
     );
 
     if (route.isValid) {
@@ -204,6 +243,7 @@ class BlindModeController {
         destinationLat: destination.lat,
         destinationLng: destination.lng,
         destinationName: destination.name,
+        routePath: route.path,
       );
 
       // Announce start
@@ -213,7 +253,8 @@ class BlindModeController {
         route.formattedTime,
       );
     } else {
-      await voiceService.speak('Could not find a route to ${destination.name}.');
+      await voiceService
+          .speak('Could not find a route to ${destination.name}.');
       _state = BlindModeState.enabled;
       onStateChanged?.call(_state);
     }
@@ -223,7 +264,7 @@ class BlindModeController {
   void _handleNavigationInstruction(NavigationInstruction instruction) {
     _currentInstruction = instruction.voiceAnnouncement;
     onNavigationUpdate?.call(instruction.voiceAnnouncement);
-    
+
     // Speak the instruction
     voiceService.speak(instruction.voiceAnnouncement);
   }
@@ -292,14 +333,14 @@ class BlindModeController {
   /// Go to next navigation instruction (swipe up gesture)
   Future<void> nextInstruction() async {
     if (_state != BlindModeState.navigating) return;
-    
+
     navigationService.nextInstruction();
   }
 
   /// Repeat current instruction (swipe down gesture)
   Future<void> repeatInstruction() async {
     if (_state != BlindModeState.navigating) return;
-    
+
     if (_currentInstruction != null) {
       await voiceService.speak(_currentInstruction!);
     }
@@ -311,8 +352,9 @@ class BlindModeController {
     _selectedDestination = null;
     _state = BlindModeState.enabled;
     onStateChanged?.call(_state);
-    
-    await voiceService.speak('Navigation stopped. Say a new destination to continue.');
+
+    await voiceService
+        .speak('Navigation stopped. Say a new destination to continue.');
   }
 
   /// Get current status

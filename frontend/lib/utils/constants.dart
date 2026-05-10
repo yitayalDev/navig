@@ -12,8 +12,25 @@ class AppConstants {
   // Google Maps API Key
   static const String googleMapsApiKey = 'AIzaSyDxb9fKkpWmrupnMt0ijKGJi9pgILbLoPE';
 
+  // Default live backend URL.
+  // The app can still be overridden in settings for local testing.
+  static String backendBaseUrl = 'https://navigatoruog.onrender.com';
+
+  // Backend port used only for local-development fallback URLs.
+  static const int backendPort = 5000;
+
+  // SharedPreferences key for a custom backend URL.
+  static const String backendBaseUrlKey = 'backend_base_url';
+
   // API base URL
-  static const String apiBaseUrl = 'https://navigator-backend-ku90.onrender.com';
+  static String get apiBaseUrl => backendBaseUrl;
+
+  static void setServerIpAddress(String url) {
+    final cleaned = url.trim();
+    if (cleaned.isNotEmpty) {
+      backendBaseUrl = cleaned;
+    }
+  }
 
   // Default timeout for requests
   static const int defaultTimeout = 30;

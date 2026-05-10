@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/location_service.dart';
 import '../services/data_service.dart';
-import '../services/bluetooth_service.dart';
 import 'ai_chat_screen.dart';
 
 /// Campus Detail Page - Shows locations for selected campus

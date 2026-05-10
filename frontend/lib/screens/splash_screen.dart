@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../accessibility_manager.dart';
+import '../models/models.dart';
 import '../services/data_service.dart';
+import '../services/api_service.dart';
 import '../services/offline_storage_service.dart';
 import 'campus_list_screen.dart';
 
@@ -38,10 +40,17 @@ class _SplashScreenState extends State<SplashScreen> {
       final cachedCampuses = await offlineStorage.getCachedCampuses();
       final cachedLocations = await offlineStorage.getCachedLocations();
       
-      if (cachedCampuses.isNotEmpty && cachedLocations.isNotEmpty) {
-        // Use cached data first - FAST
-        DataService.loadFromCache(cachedCampuses, cachedLocations);
-        debugPrint('Loaded ${cachedLocations.length} locations from cache');
+      if (cachedCampuses.isNotEmpty || cachedLocations.isNotEmpty) {
+        // Use whatever cached data exists so campuses can still appear
+        // even if locations have not been added yet.
+        if (cachedCampuses.isNotEmpty) {
+          DataService.campuses = cachedCampuses.cast<Campus>();
+        }
+        if (cachedLocations.isNotEmpty) {
+          DataService.allLocations = cachedLocations.cast<Location>();
+        }
+        debugPrint(
+            'Loaded ${cachedCampuses.length} campuses and ${cachedLocations.length} locations from cache');
       }
 
       // Step 2: Initialize accessibility (can run in parallel)
@@ -52,13 +61,18 @@ class _SplashScreenState extends State<SplashScreen> {
       final isOnline = await offlineStorage.isOnline();
       
       if (isOnline) {
-        _updateStatus('Fetching latest data...', 0.6);
-        // Load from API (background) - don't block
-        DataService.loadLocationsFromApi().then((_) {
-          // Cache the fresh data
-          offlineStorage.cacheCampuses(DataService.campuses);
-          offlineStorage.cacheLocations(DataService.allLocations);
-        });
+        _updateStatus('Fetching latest data from server...', 0.6);
+        // Wait for API data FIRST before showing main screen
+        await DataService.loadLocationsFromApi();
+        // Cache the fresh data
+        offlineStorage.cacheCampuses(DataService.campuses);
+        offlineStorage.cacheLocations(DataService.allLocations);
+
+        final paths = await ApiService.getPaths();
+        if (paths != null && paths.isNotEmpty) {
+          await offlineStorage.cachePaths(paths);
+          debugPrint('Cached ${paths.length} paths');
+        }
       } else {
         _updateStatus('Offline mode - using cached data', 0.6);
       }

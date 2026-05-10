@@ -178,6 +178,7 @@ class PedestrianNavigationService {
     required double destinationLat,
     required double destinationLng,
     required String destinationName,
+    List<Map<String, double>>? routePath,
     List<Map<String, double>>? waypoints,
   }) async {
     if (_currentPosition == null) {
@@ -188,14 +189,18 @@ class PedestrianNavigationService {
     _state = NavigationState.calculating;
     onStateChanged?.call(_state);
 
-    // Calculate shortest path (using pedestrian paths)
-    _path = ShortestPathAlgorithm.findShortestPath(
-      _currentPosition!.latitude,
-      _currentPosition!.longitude,
-      destinationLat,
-      destinationLng,
-      waypoints ?? [],
-    );
+    // Use a supplied route path when available, otherwise calculate one locally.
+    if (routePath != null && routePath.length >= 2) {
+      _path = routePath;
+    } else {
+      _path = ShortestPathAlgorithm.findShortestPath(
+        _currentPosition!.latitude,
+        _currentPosition!.longitude,
+        destinationLat,
+        destinationLng,
+        waypoints ?? [],
+      );
+    }
 
     // Generate turn-by-turn instructions
     _instructions = _generateInstructions(_path);
@@ -371,7 +376,7 @@ class PedestrianNavigationService {
           desiredAccuracy: LocationAccuracy.high,
         ).catchError((e) {
           debugPrint('Error updating position: $e');
-          return _currentPosition;
+          return null;
         });
         
         onPositionUpdated?.call(_currentPosition!);

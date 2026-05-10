@@ -1,0 +1,245 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}{% if path %}Edit{% else %}Add{% endif %} Path - UOG Navigator Admin{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 15px;
+        padding: 3px;
+    }
+    .form-card .card-body {
+        background: white;
+        border-radius: 13px;
+    }
+    .form-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+    .form-label {
+        font-weight: 600;
+        color: #2c3e50;
+        margin-bottom: 8px;
+        display: block;
+    }
+    .form-control, .form-select {
+        border: 2px solid #e9ecef;
+        border-radius: 10px;
+        padding: 12px 15px;
+        transition: all 0.3s;
+        height: auto;
+    }
+    .form-control:focus, .form-select:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    .btn-gradient {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        border-radius: 10px;
+        padding: 12px 30px;
+        font-weight: 600;
+        color: white;
+        transition: all 0.3s;
+    }
+    .btn-gradient:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        color: white;
+    }
+    .btn-outline {
+        border: 2px solid #e9ecef;
+        border-radius: 10px;
+        padding: 12px 30px;
+        font-weight: 600;
+        color: #6c757d;
+        transition: all 0.3s;
+    }
+    .coordinate-input {
+        font-family: monospace;
+        font-size: 13px;
+    }
+    .step-card {
+        border: 1px solid #e9ecef;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 10px;
+        background: #f8f9fa;
+    }
+    .remove-step-btn {
+        color: #dc3545;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="form-icon">
+            <i class="bi bi-signpost-2"></i>
+        </div>
+        <div>
+            <h2 class="mb-0">{% if path %}Edit{% else %}Add{% endif %} Path</h2>
+            <small class="text-muted">{% if path %}Update existing path{% else %}Create a new walking path{% endif %}</small>
+        </div>
+    </div>
+    <a href="/admin/paths" class="btn btn-outline">
+        <i class="bi bi-arrow-left me-2"></i> Back to Paths
+    </a>
+</div>
+
+{% if error %}
+<div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    {{ error }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="form-card">
+    <div class="card-body p-4">
+        <form method="post" id="pathForm">
+            <div class="mb-4">
+                <div class="section-title">Path Information</div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-signpost-2 me-2"></i>Path Name *
+                    </label>
+                    <input type="text" class="form-control" name="path_name" required 
+                           value="{{ path.path_name if path else '' }}"
+                           placeholder="e.g., Library to Main Gate">
+                </div>
+                
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-signpost me-2"></i>Path Type *
+                    </label>
+                    <select class="form-select" name="path_type" required>
+                        <option value="paved_path" {% if path and path.path_type == 'paved_path' %}selected{% endif %}>
+                            Paved Path
+                        </option>
+                        <option value="shortcut" {% if path and path.path_type == 'shortcut' %}selected{% endif %}>
+                            Shortcut
+                        </option>
+                        <option value="accessible" {% if path and path.path_type == 'accessible' %}selected{% endif %}>
+                            Accessible (Wheelchair)
+                        </option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-geo-alt me-2"></i>From Location *
+                    </label>
+                    <select class="form-select" name="from_location" required>
+                        <option value="">Select Starting Location</option>
+                        {% for location in locations %}
+                        <option value="{{ location.name }}" {% if path and path.from_location == location.name %}selected{% endif %}>
+                            {{ location.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-geo me-2"></i>To Location *
+                    </label>
+                    <select class="form-select" name="to_location" required>
+                        <option value="">Select Destination</option>
+                        {% for location in locations %}
+                        <option value="{{ location.name }}" {% if path and path.to_location == location.name %}selected{% endif %}>
+                            {{ location.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <div class="section-title">Coordinates</div>
+            </div>
+            
+            <div class="mb-4">
+                <label class="form-label">
+                    <i class="bi bi-geo me-2"></i>Path Coordinates (one per line: lat,lng) *
+                </label>
+                <textarea class="form-control coordinate-input" name="coordinates_text" rows="8" required
+                        placeholder="Enter coordinates, one per line:
+12.5901, 37.4436
+12.5902, 37.4438
+12.5903, 37.4440">{{ coordinates_text if coordinates_text else '' }}{% if path and not coordinates_text %}{% for coord in path.coordinates %}
+{{ coord[0] }}, {{ coord[1] }}{% endfor %}{% endif %}</textarea>
+                <small class="text-muted">Enter each coordinate as: latitude, longitude (one per line)</small>
+            </div>
+            
+            <div class="mb-4">
+                <div class="section-title">Path Details</div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-ruler me-2"></i>Total Distance (meters)
+                    </label>
+                    <input type="number" class="form-control" name="total_distance" 
+                           value="{{ path.total_distance if path else '' }}"
+                           placeholder="e.g., 150">
+                </div>
+                
+                <div class="col-md-6 mb-4">
+                    <label class="form-label">
+                        <i class="bi bi-clock me-2"></i>Estimated Time (minutes)
+                    </label>
+                    <input type="number" class="form-control" name="estimated_time" 
+                           value="{{ path.estimated_time if path else '' }}"
+                           placeholder="e.g., 2">
+                </div>
+            </div>
+            
+            <div class="mb-4 form-check">
+                <input type="checkbox" class="form-check-input" name="is_accessible" id="isAccessible" 
+                       {% if path and path.is_accessible == false %}{% else %}checked{% endif %}>
+                <label class="form-check-label" for="isAccessible">
+                    <span class="badge bg-success">Wheelchair Accessible</span>
+                </label>
+            </div>
+            
+            <div class="d-flex justify-content-end gap-3 mt-4 pt-3 border-top">
+                <a href="/admin/paths" class="btn btn-outline">
+                    <i class="bi bi-x-circle me-2"></i>Cancel
+                </a>
+                <button type="submit" class="btn btn-gradient">
+                    <i class="bi bi-check-circle me-2"></i>{% if path %}Update{% else %}Add{% endif %} Path
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('pathForm').addEventListener('submit', function(e) {
+    const coordsText = document.querySelector('textarea[name="coordinates_text"]').value.trim();
+    if (!coordsText) {
+        e.preventDefault();
+        alert('Please enter at least one coordinate');
+    }
+});
+</script>
+{% endblock %}

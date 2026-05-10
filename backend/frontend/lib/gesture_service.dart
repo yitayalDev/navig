@@ -49,7 +49,7 @@ class GestureService {
       onGestureDetected = (command) {
         // Call both existing and new callback
         existingCallback?.call(command);
-        onGesture?.call(command);
+        onGesture.call(command);
       };
     }
 

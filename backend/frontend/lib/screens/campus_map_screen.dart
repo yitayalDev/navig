@@ -4,7 +4,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/data_service.dart';
-import '../services/location_service.dart';
 import '../shortest_path_service.dart';
 import '../walking_route_service.dart';
 import '../location_share_service.dart';

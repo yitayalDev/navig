@@ -50,7 +50,8 @@ class _LocationDetailsSheetState extends State<LocationDetailsSheet> {
 
     if (bluetoothStatus.isGranted && locationStatus.isGranted) {
       // Start scanning for Bluetooth devices
-      final deviceCount = await _bluetoothService.scanForDevices(timeoutSeconds: 5);
+      final deviceCount =
+          await _bluetoothService.scanForDevices(timeoutSeconds: 5);
 
       setState(() {
         _deviceCount = deviceCount;
@@ -226,9 +227,11 @@ class _LocationDetailsSheetState extends State<LocationDetailsSheet> {
           const SizedBox(height: 24),
 
           // Action buttons
-          Row(
+          Column(
             children: [
-              Expanded(
+              // Navigate button (full width)
+              SizedBox(
+                width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: widget.onNavigate,
                   icon: const Icon(Icons.directions),
@@ -243,39 +246,62 @@ class _LocationDetailsSheetState extends State<LocationDetailsSheet> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    // Open Telegram bot for sharing
-                    final telegramUrl = 'https://t.me/UOGStudentNavBot';
-                    if (await canLaunchUrl(Uri.parse(telegramUrl))) {
-                      await launchUrl(
-                        Uri.parse(telegramUrl),
-                        mode: LaunchMode.externalApplication,
-                      );
-                    } else {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not open Telegram'),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.send, size: 18),
-                  label: const Text('Share via Telegram'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0088CC),
-                    side: const BorderSide(color: Color(0xFF0088CC)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 12),
+              // Share buttons row
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        // Share via Telegram
+                        final telegramUrl = 'https://t.me/UOGStudentNavBot';
+                        if (await canLaunchUrl(Uri.parse(telegramUrl))) {
+                          await launchUrl(
+                            Uri.parse(telegramUrl),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } else {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not open Telegram'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.send, size: 18),
+                      label: const Text('Telegram'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0088CC),
+                        side: const BorderSide(color: Color(0xFF0088CC)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        _shareLocationViaEmail(context);
+                      },
+                      icon: const Icon(Icons.email, size: 18),
+                      label: const Text('Email'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

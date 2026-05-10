@@ -4,13 +4,42 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Background circle with gradient effect -->
     <path
-        android:fillColor="#4285F4"
+        android:fillColor="#1B5E20"
         android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0"/>
+    
+    <!-- Inner circle for depth -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M54,54m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0"/>
+    
+    <!-- Map pin shape -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,30L54,54L70,70"
-        android:strokeWidth="4"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"/>
+        android:pathData="M54,28c-12,0 -22,10 -22,22c0,15 22,30 22,30s22,-15 22,-30C76,38 66,28 54,28zM54,58c-4,0 -7,-3 -7,-7s3,-7 7,-7s7,3 7,7S58,58 54,58z"/>
+    
+    <!-- Center dot of map pin -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M54,48m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0"/>
+    
+    <!-- Navigation arrow inside center dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,44l2,6l-2,2l-2,-2z"/>
+    
+    <!-- Small decorative dots around -->
+    <path
+        android:fillColor="#81C784"
+        android:pathData="M30,35m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+    <path
+        android:fillColor="#81C784"
+        android:pathData="M78,35m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+    <path
+        android:fillColor="#81C784"
+        android:pathData="M30,73m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+    <path
+        android:fillColor="#81C784"
+        android:pathData="M78,73m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
 </vector>

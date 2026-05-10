@@ -1,12 +1,15 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'voice_service.dart';
+import 'voice_navigation_service.dart';
 import 'gesture_service.dart';
 import 'blind_detection_service.dart';
 import 'pedestrian_navigation_service.dart';
 
 /// Main accessibility manager that coordinates all accessibility services
 class AccessibilityManager {
-  static final AccessibilityManager _instance = AccessibilityManager._internal();
+  static final AccessibilityManager _instance =
+      AccessibilityManager._internal();
   factory AccessibilityManager() => _instance;
   AccessibilityManager._internal();
 
@@ -14,7 +17,8 @@ class AccessibilityManager {
   final VoiceService voiceService = VoiceService();
   final GestureService gestureService = GestureService();
   final BlindDetectionService blindDetectionService = BlindDetectionService();
-  final PedestrianNavigationService navigationService = PedestrianNavigationService();
+  final PedestrianNavigationService navigationService =
+      PedestrianNavigationService();
 
   // State
   bool _isInitialized = false;
@@ -27,6 +31,15 @@ class AccessibilityManager {
   bool get isBlindMode => _isBlindMode;
   bool get isVoiceCommandMode => _isVoiceCommandMode;
   bool get isEmergencyMode => _isEmergencyMode;
+
+  /// Announce message to TalkBack screen reader
+  void announceToTalkBack(BuildContext context, String message) {
+    if (_isBlindMode && message.isNotEmpty) {
+      // Use both TalkBack and voice for maximum accessibility
+      SemanticsService.announce(message, TextDirection.ltr);
+      voiceService.speak(message);
+    }
+  }
 
   /// Initialize all accessibility services
   Future<void> initialize() async {
@@ -98,10 +111,11 @@ class AccessibilityManager {
 
   void _handleBlindDetection(BlindDetectionResult result) {
     debugPrint('Blind detection result: ${result.isBlind}');
-    
+
     if (result.isBlind && result.confidence > 0.5) {
       enableBlindMode();
-      voiceService.speak('Blind mode enabled. I will guide you with voice instructions.');
+      voiceService.speak(
+          'Blind mode enabled. I will guide you with voice instructions.');
     } else if (!result.isBlind) {
       // Optionally ask user if they want to enable blind mode manually
     }
@@ -143,22 +157,23 @@ class AccessibilityManager {
     }
   }
 
+  VoiceNavigationService _voiceNavService = VoiceNavigationService();
+
   void _handleDoubleClick() {
-    if (_isBlindMode) {
-      // Activate voice command mode
-      _isVoiceCommandMode = true;
-      voiceService.speak('Voice command mode activated. Say a command.');
-      
-      // Start listening
-      voiceService.startListening();
+    if (!_isBlindMode) {
+      enableBlindMode();
     }
+
+    // Voice navigation is handled in the screen with context
+    // This just enables blind mode for accessibility
   }
 
   void _handleTripleClick() {
     // Emergency mode
     _isEmergencyMode = true;
-    voiceService.speakEmergency('Emergency! Triple click detected. Sending alert.');
-    
+    voiceService
+        .speakEmergency('Emergency! Triple click detected. Sending alert.');
+
     // In a real app, this would send an emergency alert
     Future.delayed(const Duration(seconds: 5), () {
       _isEmergencyMode = false;
@@ -201,7 +216,8 @@ class AccessibilityManager {
   void _handleLongPress() {
     if (_isBlindMode) {
       // Open accessibility menu
-      voiceService.speak('Accessibility menu. Say: navigation, location, or help.');
+      voiceService
+          .speak('Accessibility menu. Say: navigation, location, or help.');
     }
   }
 
@@ -225,7 +241,8 @@ class AccessibilityManager {
       navigationService.resumeNavigation();
       voiceService.speak('Navigation resumed.');
     } else {
-      voiceService.speak('Command not recognized. Try: navigate, location, or help.');
+      voiceService
+          .speak('Command not recognized. Try: navigate, location, or help.');
     }
   }
 
@@ -238,7 +255,8 @@ class AccessibilityManager {
   void _handleLocationCommand() {
     if (navigationService.currentPosition != null) {
       final pos = navigationService.currentPosition!;
-      voiceService.speak('Your current location is at latitude ${pos.latitude.toStringAsFixed(4)}, longitude ${pos.longitude.toStringAsFixed(4)}.');
+      voiceService.speak(
+          'Your current location is at latitude ${pos.latitude.toStringAsFixed(4)}, longitude ${pos.longitude.toStringAsFixed(4)}.');
     } else {
       voiceService.speak('Unable to determine your location.');
     }
@@ -290,7 +308,8 @@ class AccessibilityManager {
   void confirmBlindUser(bool isBlind) {
     if (isBlind) {
       enableBlindMode();
-      voiceService.speak('Blind mode enabled. Use gestures to control the app.');
+      voiceService
+          .speak('Blind mode enabled. Use gestures to control the app.');
     } else {
       disableBlindMode();
     }
@@ -301,18 +320,21 @@ class AccessibilityManager {
     required double destinationLat,
     required double destinationLng,
     required String destinationName,
+    List<Map<String, double>>? routePath,
   }) async {
     final result = await navigationService.startNavigation(
       destinationLat: destinationLat,
       destinationLng: destinationLng,
       destinationName: destinationName,
+      routePath: routePath,
     );
 
     if (_isBlindMode && result != null) {
-      final timeStr = result.estimatedTimeMinutes >= 1 
+      final timeStr = result.estimatedTimeMinutes >= 1
           ? '${result.estimatedTimeMinutes} minutes'
           : 'less than a minute';
-      voiceService.speak('Navigation started. Your destination is $destinationName. Estimated time: $timeStr.');
+      voiceService.speak(
+          'Navigation started. Your destination is $destinationName. Estimated time: $timeStr.');
     }
 
     return result;
@@ -341,7 +363,8 @@ class AccessibilityManager {
         case NavigationState.navigating:
           final distance = navigationService.totalDistanceRemaining;
           final time = (distance / 80).ceil(); // rough estimate: 80m per minute
-          voiceService.speak('Navigating. ${distance.toStringAsFixed(0)} meters remaining. Estimated time: $time minutes.');
+          voiceService.speak(
+              'Navigating. ${distance.toStringAsFixed(0)} meters remaining. Estimated time: $time minutes.');
           break;
         case NavigationState.paused:
           voiceService.speak('Navigation paused.');

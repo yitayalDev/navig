@@ -25,13 +25,24 @@ class Campus {
   /// Create a Campus from JSON map
   factory Campus.fromJson(Map<String, dynamic> json) {
     final colorValue = json['id'].toString().hashCode | 0xFF000000;
+    // Prefer explicit lat/lng fields, fall back to parsing from center
+    double latValue = 0;
+    double lngValue = 0;
+    if (json['lat'] != null && json['lng'] != null) {
+      latValue = (json['lat'] is num) ? json['lat'].toDouble() : double.tryParse(json['lat'].toString()) ?? 0;
+      lngValue = (json['lng'] is num) ? json['lng'].toDouble() : double.tryParse(json['lng'].toString()) ?? 0;
+    } else if (json['center'] != null && json['center'].toString().contains(',')) {
+      final parts = json['center'].toString().split(',');
+      latValue = double.tryParse(parts[0]) ?? 0;
+      lngValue = double.tryParse(parts[1]) ?? 0;
+    }
     return Campus(
       id: json['id'] ?? '',
       name: json['name'] ?? '',
       description: json['description'] ?? '',
       center: json['center'] ?? '',
-      lat: double.tryParse(json['center']?.split(',')[0] ?? '0') ?? 0,
-      lng: double.tryParse(json['center']?.split(',')[1] ?? '0') ?? 0,
+      lat: latValue,
+      lng: lngValue,
       color: Color(colorValue),
       icon: Icons.location_city,
     );

@@ -3,8 +3,11 @@ import 'dart:math';
 /// Shortest path algorithm using Dijkstra's algorithm
 /// Calculates the shortest path between two points on the campus
 class ShortestPathAlgorithm {
-  /// Calculate shortest path between two coordinates
-  /// Returns list of LatLng points representing the path
+  /// Build a practical fallback path between two coordinates.
+  ///
+  /// When we do not have a real campus graph available offline, we use the
+  /// campus waypoints as intermediate anchors instead of connecting start and
+  /// end with a single straight segment.
   static List<Map<String, double>> findShortestPath(
     double startLat,
     double startLng,
@@ -20,35 +23,53 @@ class ShortestPathAlgorithm {
       ];
     }
 
-    // Create a graph with all points
-    final List<_Point> points = [];
-    
-    // Add start point
-    points.add(_Point(startLat, startLng, 'start'));
-    
-    // Add waypoints
-    for (int i = 0; i < waypoints.length; i++) {
-      points.add(_Point(
-        waypoints[i]['lat']!,
-        waypoints[i]['lng']!,
-        'waypoint_$i',
-      ));
+    final rankedWaypoints = [...waypoints]
+      ..sort((a, b) {
+        final aScore = calculateDistance(startLat, startLng, a['lat']!, a['lng']!) +
+            calculateDistance(a['lat']!, a['lng']!, endLat, endLng);
+        final bScore = calculateDistance(startLat, startLng, b['lat']!, b['lng']!) +
+            calculateDistance(b['lat']!, b['lng']!, endLat, endLng);
+        return aScore.compareTo(bScore);
+      });
+
+    final path = <Map<String, double>>[
+      {'lat': startLat, 'lng': startLng},
+    ];
+
+    void addPoint(Map<String, double> point) {
+      if (path.isEmpty) {
+        path.add(point);
+        return;
+      }
+
+      final last = path.last;
+      if (calculateDistance(
+            last['lat']!,
+            last['lng']!,
+            point['lat']!,
+            point['lng']!,
+          ) >=
+          10) {
+        path.add(point);
+      }
     }
-    
-    // Add end point
-    points.add(_Point(endLat, endLng, 'end'));
-    
-    // Build adjacency list (graph)
-    final Map<int, List<_Edge>> graph = _buildGraph(points);
-    
-    // Run Dijkstra's algorithm
-    final List<int> path = dijkstra(graph, 0, points.length - 1);
-    
-    // Convert path indices back to coordinates
-    return path.map((index) => {
-      'lat': points[index].lat,
-      'lng': points[index].lng,
-    }).toList();
+
+    // Keep a handful of the best campus anchors so the path bends through
+    // familiar locations instead of collapsing into a single line.
+    for (final waypoint in rankedWaypoints.take(4)) {
+      addPoint(waypoint);
+    }
+
+    addPoint({'lat': endLat, 'lng': endLng});
+
+    if (path.length < 3) {
+      return [
+        {'lat': startLat, 'lng': startLng},
+        {'lat': endLat, 'lng': endLng},
+      ];
+    }
+
+    return path;
   }
 
   /// Build graph with weighted edges based on distance

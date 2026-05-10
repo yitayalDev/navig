@@ -32,9 +32,61 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
   bool _isGettingLocation = false;
   Set<Marker> _markers = {};
   Set<Circle> _circles = {};
-  List<LatLng>? _routePoints; // Shortest path route
+  List<LatLng>? _routePoints;
   bool _isCalculatingRoute = false;
   Location? _selectedDestination;
+  bool _isSatelliteMode = false;
+  bool _showLabels = false;
+  String? _nearestLocationName;
+  double? _nearestLocationDistance;
+
+  Color _getCategoryColor(String category) {
+    switch (category) {
+      case 'building':
+        return Colors.blue;
+      case 'library':
+        return Colors.purple;
+      case 'cafe':
+        return Colors.orange;
+      case 'dorm':
+        return Colors.pink;
+      case 'lab':
+        return Colors.cyan;
+      case 'administration':
+        return Colors.indigo;
+      default:
+        return Colors.red;
+    }
+  }
+
+  String? _findNearestLocationName(double lat, double lng) {
+    // Find the nearest named location to the current position
+    double minDistance = double.infinity;
+    Location? nearestLocation;
+
+    for (final location in DataService.allLocations) {
+      if (location.campus == widget.campus.id) {
+        final distance = ShortestPathAlgorithm.calculateDistance(
+          lat,
+          lng,
+          location.lat,
+          location.lng,
+        );
+
+        if (distance < minDistance) {
+          minDistance = distance;
+          nearestLocation = location;
+        }
+      }
+    }
+
+    // Only return if within reasonable distance (e.g., 50 meters)
+    if (nearestLocation != null && minDistance <= 50.0) {
+      return nearestLocation.name;
+    }
+
+    return null; // No nearby named location found
+  }
 
   // Initial camera position - will be set to campus center or user location if available
   CameraPosition get _initialCameraPosition {
@@ -77,7 +129,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
     );
 
     // Add location markers for this campus
-    final campusLocations = DataService.allLocations.where((loc) => loc.campus == widget.campus.id);
+    final campusLocations =
+        DataService.allLocations.where((loc) => loc.campus == widget.campus.id);
     for (final location in campusLocations) {
       markers.add(
         Marker(
@@ -103,7 +156,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
             title: 'Your Location',
             snippet: 'You are here',
           ),
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+          icon:
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
         ),
       );
 
@@ -131,18 +185,52 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
       case 'building':
         return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue);
       case 'library':
-        return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet);
+        return BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueViolet);
       case 'cafe':
-        return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange);
+        return BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueOrange);
       case 'dorm':
         return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRose);
       case 'lab':
         return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan);
       case 'administration':
-        return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueMagenta);
+        return BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueMagenta);
       default:
         return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed);
     }
+  }
+
+  void _findNearestLocation(double lat, double lng) {
+    final campusLocations = DataService.allLocations
+        .where((loc) => loc.campus == widget.campus.id)
+        .toList();
+
+    if (campusLocations.isEmpty) {
+      _nearestLocationName = null;
+      _nearestLocationDistance = null;
+      return;
+    }
+
+    double minDistance = double.infinity;
+    String? nearestName;
+
+    for (final location in campusLocations) {
+      final distance = ShortestPathAlgorithm.calculateDistance(
+        lat,
+        lng,
+        location.lat,
+        location.lng,
+      );
+      if (distance < minDistance) {
+        minDistance = distance;
+        nearestName = location.name;
+      }
+    }
+
+    _nearestLocationName = nearestName;
+    _nearestLocationDistance = minDistance;
   }
 
   void _showLocationDetails(Location location) {
@@ -196,70 +284,37 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
               style: TextStyle(color: Colors.grey[600], fontSize: 12),
             ),
             const SizedBox(height: 24),
-            // Show route on map button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _calculateAndShowRoute(location);
-                },
-                icon: const Icon(Icons.route),
-                label: const Text('Show Shortest Route on Map'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Open in Google Maps button
+            // Share location to friend via Telegram
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(context);
-                  _navigateToLocation(location);
+                  _shareLocationToFriend(location);
                 },
-                icon: const Icon(Icons.navigation),
-                label: const Text('Open in Google Maps'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: widget.campus.color,
-                  side: BorderSide(color: widget.campus.color),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Open Telegram button
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  final telegramUrl = 'https://t.me/UOGStudentNavBot';
-                  if (await canLaunchUrl(Uri.parse(telegramUrl))) {
-                    await launchUrl(
-                      Uri.parse(telegramUrl),
-                      mode: LaunchMode.externalApplication,
-                    );
-                  } else {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Could not open Telegram'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.send),
-                label: const Text('Share via Telegram Bot'),
+                icon: const Icon(Icons.share),
+                label: const Text('Share to Friend via Telegram'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF0088CC),
                   side: const BorderSide(color: Color(0xFF0088CC)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Share location via Email
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _shareLocationViaEmail(location);
+                },
+                icon: const Icon(Icons.email),
+                label: const Text('Share Location via Email'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
@@ -270,48 +325,50 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
     );
   }
 
-  /// Share location to friend via Telegram
   void _shareLocationToFriend(Location location) async {
     // Show a dialog to enter friend's username manually
     final friendUsernameController = TextEditingController();
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Share Location via Telegram'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Enter the username of your friend to send the location.',
-              style: TextStyle(color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: friendUsernameController,
-              decoration: InputDecoration(
-                labelText: 'Friend\'s Username',
-                hintText: 'Enter username (e.g., john_doe)',
-                prefixText: '@',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                prefixIcon: const Icon(Icons.person),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Enter the username of your friend to send the location.',
+                style: TextStyle(color: Colors.grey[600]),
               ),
-              keyboardType: TextInputType.text,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (value) {
-                // Trigger share when user presses enter
-                _sendLocationToFriend(context, location, friendUsernameController.text.trim());
-              },
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Your friend must have started the Telegram bot to receive the location.',
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-          ],
+              const SizedBox(height: 16),
+              TextField(
+                controller: friendUsernameController,
+                decoration: InputDecoration(
+                  labelText: 'Friend\'s Username',
+                  hintText: 'Enter username (e.g., john_doe)',
+                  prefixText: '@',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  prefixIcon: const Icon(Icons.person),
+                ),
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (value) {
+                  // Trigger share when user presses enter
+                  _sendLocationToFriend(
+                      context, location, friendUsernameController.text.trim());
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your friend must have started the Telegram bot to receive the location.',
+                style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -320,7 +377,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           ),
           ElevatedButton.icon(
             onPressed: () {
-              _sendLocationToFriend(context, location, friendUsernameController.text.trim());
+              _sendLocationToFriend(
+                  context, location, friendUsernameController.text.trim());
             },
             icon: const Icon(Icons.send),
             label: const Text('Share'),
@@ -331,7 +389,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
   }
 
   /// Send location to friend
-  void _sendLocationToFriend(BuildContext dialogContext, Location location, String friendUsername) async {
+  void _sendLocationToFriend(BuildContext dialogContext, Location location,
+      String friendUsername) async {
     if (friendUsername.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -341,50 +400,37 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
       );
       return;
     }
-    
+
     // Remove @ symbol if user included it
-    final cleanUsername = friendUsername.startsWith('@') 
-        ? friendUsername.substring(1) 
+    final cleanUsername = friendUsername.startsWith('@')
+        ? friendUsername.substring(1)
         : friendUsername;
-    
+
     Navigator.pop(dialogContext); // Close the dialog
-    
+
     // Show loading indicator
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => const Center(child: CircularProgressIndicator()),
     );
-    
+
     try {
-      // Get current user location
-      final position = await LocationShareService.getCurrentLocation();
-      
-      if (position == null) {
-        if (context.mounted) {
-          Navigator.pop(context); // Close loading
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Could not get your current location'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-        return;
-      }
-      
+      // Use the clicked location's coordinates instead of user's current location
+      final locationCoords = '${location.lat},${location.lng}';
+
       // Share location to friend via API
       final result = await ApiService.shareLocationToFriend(
         senderId: 'app_user',
         friendUsername: cleanUsername,
-        coords: '${position.latitude},${position.longitude}',
+        coords: locationCoords,
         locationName: location.name,
         senderName: 'UOG Navigator User',
       );
-      
+
       if (context.mounted) {
         Navigator.pop(context); // Close loading
-        
+
         if (result != null && result['success'] == true) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -404,6 +450,131 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
     } catch (e) {
       if (context.mounted) {
         Navigator.pop(context); // Close loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _shareLocationViaEmail(Location location) async {
+    final emailController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Share Location via Email'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enter the email address to send "${location.name}".',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: emailController,
+              decoration: InputDecoration(
+                labelText: 'Email Address',
+                hintText: 'Enter email (e.g., john@example.com)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                prefixIcon: const Icon(Icons.email),
+                isDense: true,
+              ),
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (value) {
+                Navigator.pop(context);
+                _sendLocationViaEmail(
+                    context, location, emailController.text.trim());
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'A Google Maps link will be sent to the email address.',
+              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _sendLocationViaEmail(
+                  context, location, emailController.text.trim());
+            },
+            icon: const Icon(Icons.email),
+            label: const Text('Send Email'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _sendLocationViaEmail(
+      BuildContext dialogContext, Location location, String email) async {
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter an email address'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      final coords = '${location.lat},${location.lng}';
+      final result = await ApiService.shareLocationViaEmail(
+        senderId: 'app_user',
+        recipientEmail: email,
+        coords: coords,
+        locationName: location.name,
+        senderName: 'UOG Navigator User',
+      );
+
+      if (context.mounted) {
+        Navigator.pop(context);
+
+        if (result != null && result['success'] == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Location sent to $email!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed: ${result?['error'] ?? 'Unknown error'}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
@@ -436,49 +607,46 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
         .map((loc) => {'lat': loc.lat, 'lng': loc.lng})
         .toList();
 
-    // First try our shortest path algorithm with campus waypoints
-    final path = ShortestPathAlgorithm.findShortestPath(
-      _userPosition!.latitude,
-      _userPosition!.longitude,
-      destination.lat,
-      destination.lng,
-      waypoints,
-    );
+    // Try to find custom path by finding nearest named location to current position
+    String? fromLocationName = _findNearestLocationName(
+        _userPosition!.latitude, _userPosition!.longitude);
 
-    // Calculate distance using our algorithm
-    double ourDistance = 0;
-    for (int i = 1; i < path.length; i++) {
-      ourDistance += ShortestPathAlgorithm.calculateDistance(
-        path[i - 1]['lat']!,
-        path[i - 1]['lng']!,
-        path[i]['lat']!,
-        path[i]['lng']!,
-      );
-    }
+    debugPrint(
+        'Map Navigation: Current position (${_userPosition!.latitude}, ${_userPosition!.longitude})');
+    debugPrint('Map Navigation: Nearest location: $fromLocationName');
+    debugPrint('Map Navigation: Destination: ${destination.name}');
 
-    // Also try Google Maps walking directions
+    // Also try Google Maps walking directions (or custom path)
     final walkingRoute = await WalkingRouteService().getBestWalkingRoute(
       startLat: _userPosition!.latitude,
       startLng: _userPosition!.longitude,
       endLat: destination.lat,
       endLng: destination.lng,
       campusWaypoints: waypoints,
+      fromLocationName: fromLocationName,
+      toLocationName: destination.name,
+      campusId: widget.campus.id,
     );
 
-    // Use the shorter route
+    // Prefer the routed path whenever we have one.
     List<Map<String, double>> finalPath;
-    if (walkingRoute.isValid && walkingRoute.totalDistanceMeters < ourDistance) {
-      debugPrint('Using Google Maps walking route (shorter)');
+    if (walkingRoute.isValid) {
+      debugPrint('Using routed walking path');
       finalPath = walkingRoute.path;
     } else {
-      debugPrint('Using our shortest path algorithm');
-      finalPath = path;
+      debugPrint('Using local fallback path');
+      finalPath = ShortestPathAlgorithm.findShortestPath(
+        _userPosition!.latitude,
+        _userPosition!.longitude,
+        destination.lat,
+        destination.lng,
+        waypoints,
+      );
     }
 
     // Convert to LatLng points
-    final routePoints = finalPath
-        .map((p) => LatLng(p['lat']!, p['lng']!))
-        .toList();
+    final routePoints =
+        finalPath.map((p) => LatLng(p['lat']!, p['lng']!)).toList();
 
     // Calculate total distance
     double totalDistance = 0;
@@ -491,7 +659,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
       );
     }
 
-    final estimatedTime = ShortestPathAlgorithm.estimateWalkingTime(totalDistance);
+    final estimatedTime =
+        ShortestPathAlgorithm.estimateWalkingTime(totalDistance);
 
     setState(() {
       _routePoints = routePoints;
@@ -543,7 +712,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
   }
 
   Future<void> _navigateToLocation(Location location) async {
-    final origin = '${_userPosition?.latitude ?? widget.campus.lat},${_userPosition?.longitude ?? widget.campus.lng}';
+    final origin =
+        '${_userPosition?.latitude ?? widget.campus.lat},${_userPosition?.longitude ?? widget.campus.lng}';
     final destination = '${location.lat},${location.lng}';
     final uri = Uri.parse(
       'https://www.google.com/maps/dir/?api=1&origin=$origin&destination=$destination&travelmode=walking',
@@ -565,7 +735,7 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
 
     // Show dialog to enter friend's username
     final friendController = TextEditingController();
-    
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -600,18 +770,20 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
               if (friendUsername.isEmpty) {
                 return;
               }
-              
+
               Navigator.pop(dialogContext);
-              
+
               // Show loading
               showDialog(
                 context: context,
                 barrierDismissible: false,
-                builder: (context) => const Center(child: CircularProgressIndicator()),
+                builder: (context) =>
+                    const Center(child: CircularProgressIndicator()),
               );
-              
+
               try {
-                final coords = '${_userPosition!.latitude},${_userPosition!.longitude}';
+                final coords =
+                    '${_userPosition!.latitude},${_userPosition!.longitude}';
                 final result = await ApiService.shareLocationToFriend(
                   senderId: 'app_user',
                   friendUsername: friendUsername,
@@ -619,10 +791,10 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
                   locationName: 'My Current Location',
                   senderName: 'UOG Navigator User',
                 );
-                
+
                 if (mounted) {
                   Navigator.pop(context); // Close loading
-                  
+
                   if (result != null && result['success'] == true) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -633,7 +805,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('❌ Failed: ${result?['error'] ?? 'Unknown error'}'),
+                        content: Text(
+                            '❌ Failed: ${result?['error'] ?? 'Unknown error'}'),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -695,7 +868,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Using last known location (location services disabled)'),
+                content: Text(
+                    'Using last known location (location services disabled)'),
                 backgroundColor: Colors.orange,
               ),
             );
@@ -703,7 +877,7 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           setState(() => _isGettingLocation = false);
           return;
         }
-        
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -724,7 +898,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Location permission denied. Please allow location access.'),
+                content: Text(
+                    'Location permission denied. Please allow location access.'),
                 backgroundColor: Colors.red,
               ),
             );
@@ -738,7 +913,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Location permission permanently denied. Please enable in phone Settings > Apps > UOG Navigation > Permissions.'),
+              content: Text(
+                  'Location permission permanently denied. Please enable in phone Settings > Apps > UOG Navigation > Permissions.'),
               backgroundColor: Colors.red,
               duration: Duration(seconds: 5),
             ),
@@ -750,7 +926,7 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
 
       // Try to get current position with high accuracy first
       Position? position;
-      
+
       try {
         // Get current position with high accuracy
         position = await Geolocator.getCurrentPosition(
@@ -798,23 +974,37 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           _userPosition = position;
         });
 
+        // Find nearest location
+        _findNearestLocation(position.latitude, position.longitude);
+
         // Update markers with new user location
         _updateMarkers();
 
-        // Animate camera to user location - THIS IS THE KEY - move to user's actual GPS location
+        // Animate camera to user location
         _mapController?.animateCamera(
           CameraUpdate.newLatLngZoom(
-            LatLng(position.latitude, position.longitude), // Use the ACTUAL user coordinates
+            LatLng(position.latitude, position.longitude),
             17,
           ),
         );
 
+        // Build location message
+        String locationMsg = '📍 YOUR LOCATION:\n';
+        locationMsg += 'Lat: ${position.latitude.toStringAsFixed(6)}\n';
+        locationMsg += 'Lng: ${position.longitude.toStringAsFixed(6)}\n\n';
+
+        if (_nearestLocationName != null && _nearestLocationDistance != null) {
+          final distStr =
+              ShortestPathAlgorithm.formatDistance(_nearestLocationDistance!);
+          locationMsg += '🏢 Nearest: $_nearestLocationName ($distStr)';
+        } else {
+          locationMsg += 'The map is now showing YOUR GPS location!';
+        }
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                '📍 YOUR REAL LOCATION:\nLat: ${position.latitude.toStringAsFixed(6)}\nLng: ${position.longitude.toStringAsFixed(6)}\n\nThe map is now showing YOUR GPS location!',
-              ),
+              content: Text(locationMsg),
               backgroundColor: Colors.green,
               duration: const Duration(seconds: 8),
             ),
@@ -825,7 +1015,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Could not get your location. Please try again or check GPS.'),
+              content: Text(
+                  'Could not get your location. Please try again or check GPS.'),
               backgroundColor: Colors.red,
             ),
           );
@@ -855,12 +1046,6 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
         backgroundColor: widget.campus.color,
         foregroundColor: Colors.white,
         actions: [
-          // Share My Location button in app bar
-          IconButton(
-            icon: const Icon(Icons.share_location),
-            onPressed: _shareCurrentLocation,
-            tooltip: 'Share my location to friend',
-          ),
           // Get My Location button in app bar
           IconButton(
             icon: _isGettingLocation
@@ -876,12 +1061,23 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
             onPressed: _isGettingLocation ? null : _getUserLocation,
             tooltip: 'Get my real location',
           ),
+          IconButton(
+            icon: Icon(_isSatelliteMode ? Icons.map : Icons.satellite_alt),
+            onPressed: () =>
+                setState(() => _isSatelliteMode = !_isSatelliteMode),
+            tooltip: _isSatelliteMode ? 'Normal Map' : 'Satellite Mode',
+          ),
+          IconButton(
+            icon: Icon(_showLabels ? Icons.list_alt : Icons.list),
+            onPressed: () => setState(() => _showLabels = !_showLabels),
+            tooltip: _showLabels ? 'Hide Places' : 'Show Places',
+          ),
         ],
       ),
       body: Stack(
         children: [
-          // Google Map
           GoogleMap(
+            mapType: _isSatelliteMode ? MapType.satellite : MapType.normal,
             initialCameraPosition: _initialCameraPosition,
             markers: _markers,
             circles: _circles,
@@ -947,7 +1143,8 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
                         });
                       },
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: Colors.red.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(4),
@@ -974,6 +1171,79 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
               ),
             ),
           ),
+
+          // Places list
+          if (_showLabels)
+            Positioned(
+              top: 16,
+              right: 16,
+              width: 200,
+              child: Container(
+                constraints: const BoxConstraints(maxHeight: 250),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${widget.campus.name} Places',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: DataService.allLocations
+                              .where((loc) => loc.campus == widget.campus.id)
+                              .map((loc) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                _getCategoryColor(loc.category),
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            loc.name,
+                                            style:
+                                                const TextStyle(fontSize: 12),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ))
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
           // Show user location info at bottom
           if (_userPosition != null)
@@ -1013,14 +1283,30 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
                           const Text(
                             'Your Current Location',
                             style: TextStyle(fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          Text(
-                            'Lat: ${_userPosition!.latitude.toStringAsFixed(6)}, Lng: ${_userPosition!.longitude.toStringAsFixed(6)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[600],
+                          if (_nearestLocationName != null &&
+                              _nearestLocationDistance != null)
+                            Text(
+                              'Near: $_nearestLocationName (${ShortestPathAlgorithm.formatDistance(_nearestLocationDistance!)})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          else
+                            Text(
+                              'Lat: ${_userPosition!.latitude.toStringAsFixed(6)}, Lng: ${_userPosition!.longitude.toStringAsFixed(6)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -1047,24 +1333,6 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
             backgroundColor: const Color(0xFF6750A4),
             child: const Icon(Icons.smart_toy_outlined, color: Colors.white),
           ),
-          const SizedBox(height: 8),
-          // Get My Location FAB button
-          FloatingActionButton.extended(
-            heroTag: 'my_location',
-            onPressed: _isGettingLocation ? null : _getUserLocation,
-            backgroundColor: widget.campus.color,
-            icon: _isGettingLocation
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.my_location),
-            label: Text(_isGettingLocation ? 'Getting Location...' : 'Get My Location'),
-          ),
         ],
       ),
     );
@@ -1083,9 +1351,12 @@ class _CampusMapScreenState extends State<CampusMapScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12),
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );

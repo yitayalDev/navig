@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color, Icons;
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite/sqflite.dart' show Database, ConflictAlgorithm, getDatabasesPath, openDatabase;
 import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/campus.dart';
 import '../models/location.dart';
+import '../models/path.dart';
 
 /// Offline Storage Service
 /// Handles all offline data caching and sync functionality
@@ -34,15 +35,18 @@ class OfflineStorageService {
       // Initialize SharedPreferences
       _prefs = await SharedPreferences.getInstance();
 
-      // Initialize SQLite database
-      final dbPath = await getDatabasesPath();
-      final path = join(dbPath, 'uog_navigator_cache.db');
-      
-      _database = await openDatabase(
-        path,
-        version: 1,
-        onCreate: _createTables, // ignore: avoid_types_as_parameter_names
-      );
+      // Initialize SQLite database (skip on web)
+      if (!kIsWeb) {
+        final dbPath = await getDatabasesPath();
+        final path = join(dbPath, 'uog_navigator_cache.db');
+        
+        _database = await openDatabase(
+          path,
+          version: 2,
+          onCreate: _createTables, // ignore: avoid_types_as_parameter_names
+          onUpgrade: _upgradeDatabase,
+        );
+      }
 
       _isInitialized = true;
       debugPrint('[OfflineStorage] Initialized successfully');
@@ -81,6 +85,8 @@ class OfflineStorageService {
         updated_at TEXT
       )
     ''');
+
+    await _createPathTable(db, version);
 
     // AI Chat history table
     await db.execute('''
@@ -168,15 +174,13 @@ class OfflineStorageService {
     if (_database == null) return;
 
     try {
-      // Get unique campuses
-      final campuses = locations.map((l) => l.campus).toSet();
+      // Clear ALL locations first to avoid unique constraint issues
+      await _database!.delete('locations');
       
-      for (final campus in campuses) {
-        await _database!.delete('locations', where: 'campus = ?', whereArgs: [campus]);
-      }
-      
+      // Use batch insert for better performance
+      final batch = _database!.batch();
       for (final location in locations) {
-        await _database!.insert('locations', {
+        batch.insert('locations', {
           'name': location.name,
           'category': location.category,
           'campus': location.campus,
@@ -184,13 +188,256 @@ class OfflineStorageService {
           'description': location.description,
           'lat': location.lat,
           'lng': location.lng,
-        });
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      await batch.commit(noResult: true);
       
       debugPrint('[OfflineStorage] Cached ${locations.length} locations');
     } catch (e) {
       debugPrint('[OfflineStorage] Error caching locations: $e');
     }
+  }
+
+  /// Remove all cached campus-related data from the local database.
+  Future<void> clearCampusDataCache() async {
+    if (_database == null) return;
+
+    try {
+      await _database!.delete('campuses');
+      await _database!.delete('locations');
+      await _database!.delete('paths');
+      await _updateLastSyncTime();
+      debugPrint('[OfflineStorage] Cleared cached campus data');
+    } catch (e) {
+      debugPrint('[OfflineStorage] Error clearing campus cache: $e');
+    }
+  }
+
+  Future<void> _upgradeDatabase(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createPathTable(db, newVersion);
+    }
+  }
+
+  Future<void> _createPathTable(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS paths (
+        id TEXT PRIMARY KEY,
+        from_location TEXT,
+        to_location TEXT,
+        path_name TEXT,
+        coordinates TEXT,
+        steps TEXT,
+        path_type TEXT,
+        total_distance REAL,
+        estimated_time INTEGER,
+        is_accessible INTEGER,
+        is_shortcut INTEGER,
+        campus TEXT,
+        created_at TEXT,
+        updated_at TEXT
+      )
+    ''');
+  }
+
+  // ============ PATH OPERATIONS ============
+
+  /// Save paths to local cache.
+  /// When replaceExisting is false, the entries are upserted without clearing
+  /// the whole table.
+  Future<void> cachePaths(
+    List<CampusPath> paths, {
+    bool replaceExisting = true,
+  }) async {
+    if (_database == null) return;
+
+    try {
+      if (replaceExisting) {
+        await _database!.delete('paths');
+      }
+
+      final batch = _database!.batch();
+      for (final path in paths) {
+        batch.insert(
+          'paths',
+          {
+            'id': path.id ?? '${path.fromLocation}_${path.toLocation}_${path.pathName}',
+            'from_location': path.fromLocation,
+            'to_location': path.toLocation,
+            'path_name': path.pathName,
+            'coordinates': jsonEncode(
+              path.coordinates.map((c) => [c['lat'], c['lng']]).toList(),
+            ),
+            'steps': jsonEncode(path.steps.map((s) => s.toJson()).toList()),
+            'path_type': path.pathType,
+            'total_distance': path.totalDistance,
+            'estimated_time': path.estimatedTime,
+            'is_accessible': path.isAccessible ? 1 : 0,
+            'is_shortcut': path.isShortcut ? 1 : 0,
+            'campus': path.campus ?? '',
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      await batch.commit(noResult: true);
+      debugPrint('[OfflineStorage] Cached ${paths.length} paths');
+    } catch (e) {
+      debugPrint('[OfflineStorage] Error caching paths: $e');
+    }
+  }
+
+  String _normalizeLookup(String value) {
+    return value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+  }
+
+  bool _matchesLookup(String actual, String requested) {
+    final actualKey = _normalizeLookup(actual);
+    final requestedKey = _normalizeLookup(requested);
+
+    if (actualKey.isEmpty || requestedKey.isEmpty) return false;
+
+    return actualKey == requestedKey ||
+        actualKey.contains(requestedKey) ||
+        requestedKey.contains(actualKey);
+  }
+
+  CampusPath? _findMatchingCachedPath(
+    List<CampusPath> paths,
+    String fromLocation,
+    String toLocation,
+  ) {
+    final normalizedFrom = _normalizeLookup(fromLocation);
+    final normalizedTo = _normalizeLookup(toLocation);
+
+    for (final path in paths) {
+      final directMatch = _matchesLookup(path.fromLocation, fromLocation) &&
+          _matchesLookup(path.toLocation, toLocation);
+      final reverseMatch = _matchesLookup(path.fromLocation, toLocation) &&
+          _matchesLookup(path.toLocation, fromLocation);
+      final pathName = _normalizeLookup(path.pathName);
+      final nameMatch =
+          pathName.contains(normalizedFrom) && pathName.contains(normalizedTo);
+
+      if (directMatch || reverseMatch || nameMatch) {
+        return path;
+      }
+    }
+
+    return null;
+  }
+
+  /// Get cached paths
+  Future<List<CampusPath>> getCachedPaths({
+    String? campus,
+    String? fromLocation,
+    String? toLocation,
+  }) async {
+    if (_database == null) return [];
+
+    try {
+      final where = <String>[];
+      final args = <Object?>[];
+
+      if (campus != null && campus.isNotEmpty) {
+        where.add('campus = ?');
+        args.add(campus);
+      }
+      if (fromLocation != null && fromLocation.isNotEmpty) {
+        where.add('LOWER(from_location) = LOWER(?)');
+        args.add(fromLocation);
+      }
+      if (toLocation != null && toLocation.isNotEmpty) {
+        where.add('LOWER(to_location) = LOWER(?)');
+        args.add(toLocation);
+      }
+
+      final results = await _database!.query(
+        'paths',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'updated_at DESC, path_name ASC',
+      );
+
+      return results.map((map) {
+        final coordsRaw = map['coordinates'] as String? ?? '[]';
+        final stepsRaw = map['steps'] as String? ?? '[]';
+        final coordsDecoded = (jsonDecode(coordsRaw) as List<dynamic>)
+            .whereType<List>()
+            .map((coord) {
+          final lat = coord.isNotEmpty ? (coord[0] as num).toDouble() : 0.0;
+          final lng = coord.length > 1 ? (coord[1] as num).toDouble() : 0.0;
+          return {'lat': lat, 'lng': lng};
+        }).toList();
+        final stepsDecoded = (jsonDecode(stepsRaw) as List<dynamic>)
+            .whereType<Map>()
+            .map((step) => Map<String, dynamic>.from(step as Map))
+            .toList();
+
+        return CampusPath.fromJson({
+          'id': map['id'],
+          'from_location': map['from_location'],
+          'to_location': map['to_location'],
+          'path_name': map['path_name'],
+          'coordinates': coordsDecoded
+              .map((c) => [c['lat'], c['lng']])
+              .toList(),
+          'steps': stepsDecoded,
+          'path_type': map['path_type'],
+          'total_distance': map['total_distance'],
+          'estimated_time': map['estimated_time'],
+          'is_accessible': (map['is_accessible'] as int?) == 1,
+          'is_shortcut': (map['is_shortcut'] as int?) == 1,
+          'campus': map['campus'],
+        });
+      }).toList();
+    } catch (e) {
+      debugPrint('[OfflineStorage] Error getting cached paths: $e');
+      return [];
+    }
+  }
+
+  /// Find a cached path by locations
+  Future<CampusPath?> findCachedPath(
+    String fromLocation,
+    String toLocation, {
+    String? campus,
+  }) async {
+    var paths = await getCachedPaths(
+      campus: campus,
+      fromLocation: fromLocation,
+      toLocation: toLocation,
+    );
+
+    if (paths.isNotEmpty) {
+      return paths.first;
+    }
+
+    paths = await getCachedPaths(
+      campus: campus,
+      fromLocation: toLocation,
+      toLocation: fromLocation,
+    );
+
+    if (paths.isNotEmpty) {
+      return paths.first;
+    }
+
+    if (campus != null && campus.isNotEmpty) {
+      final campusPaths = await getCachedPaths(campus: campus);
+      final match = _findMatchingCachedPath(
+        campusPaths,
+        fromLocation,
+        toLocation,
+      );
+      if (match != null) return match;
+    }
+
+    final allPaths = await getCachedPaths();
+    final match = _findMatchingCachedPath(allPaths, fromLocation, toLocation);
+    if (match != null) return match;
+
+    return null;
   }
 
   /// Get cached locations
@@ -426,6 +673,7 @@ class OfflineStorageService {
     try {
       await _database!.delete('campuses');
       await _database!.delete('locations');
+      await _database!.delete('paths');
       await _database!.delete('ai_chat_history');
       await _prefs.remove(KEY_LAST_SYNC);
       await _prefs.remove(KEY_LAST_LOCATION);

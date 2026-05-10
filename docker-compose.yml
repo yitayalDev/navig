@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Main Flask API Server
+  api-server:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile.backend
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - PORT=5000
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - mongodb
+    volumes:
+      - ./backend:/app
+    networks:
+      - uog-network
+
+  # AI Chat Server
+  ai-server:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile.backend
+    ports:
+      - "5001:5001"
+    environment:
+      - AI_SERVER=true
+      - PORT=5001
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - mongodb
+    volumes:
+      - ./backend:/app
+    networks:
+      - uog-network
+
+  # MongoDB Database
+  mongodb:
+    image: mongo:6.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=uog_navigator
+    volumes:
+      - mongodb_data:/data/db
+      - ./backend/scripts/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
+    networks:
+      - uog-network
+
+  # Flutter Web App (Optional)
+  flutter-web:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    ports:
+      - "8080:80"
+    networks:
+      - uog-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  uog-network:
+    driver: bridge
